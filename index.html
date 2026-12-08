@@ -937,6 +937,185 @@
   .btn-danger { background: var(--danger); color: white; margin-right: auto; }
 
   /* ==================================================
+     Event quests — summary chip on the card + a sheet
+     Colour carries deadline state only: neutral → amber
+     (≤3 days) → red (<24h); every state also says it in text.
+     ================================================== */
+  .q-chip {
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    margin-top: 6px;
+    padding: 3px 9px 3px 7px;
+    border-radius: 999px;
+    font-size: 11.5px;
+    font-weight: 500;
+    line-height: 1.3;
+    color: var(--text);
+    background: var(--row-hover);
+    font-variant-numeric: tabular-nums;
+    transition: background 120ms ease, transform 120ms ease;
+  }
+  .q-chip svg { width: 12px; height: 12px; flex-shrink: 0; }
+  .q-chip:hover { background: var(--row-active); }
+  .q-chip:active { transform: scale(0.97); }
+  .q-chip:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+  .q-chip.soon { color: var(--warning); background: rgba(255, 159, 10, 0.14); }
+  .q-chip.soon:hover { background: rgba(255, 159, 10, 0.22); }
+  .q-chip.urgent { color: var(--danger); background: rgba(255, 69, 58, 0.14); }
+  .q-chip.urgent:hover { background: rgba(255, 69, 58, 0.22); }
+  .q-chip.ended { color: var(--text-muted); }
+  /* All quests done: crossed out like a logged-in game, not hidden */
+  .q-chip.done { color: var(--text-muted); background: transparent; padding-left: 0; }
+  .q-chip.done:hover { background: transparent; color: var(--text-secondary); }
+  .q-chip.done .q-chip-label { text-decoration: line-through; text-decoration-thickness: 1.5px; }
+
+  .quest-link {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    width: 100%;
+    padding: 8px 10px;
+    border: 1px solid var(--border-strong);
+    border-radius: 5px;
+    background: var(--bg);
+    color: var(--text);
+    font-size: 13px;
+    text-align: left;
+  }
+  .quest-link:hover { background: var(--row-hover); }
+  .quest-link svg { width: 14px; height: 14px; color: var(--text-muted); }
+
+  .quest-modal { z-index: 110; }
+  .quest-content { max-width: 420px; padding-top: 18px; }
+  .q-handle { display: none; }
+  .q-head { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; }
+  .q-head .modal-title { margin: 0; font-size: 17px; overflow-wrap: anywhere; }
+  .q-close { color: var(--accent); font-size: 14px; font-weight: 500; padding: 4px 0 4px 8px; }
+  .q-sub { margin: 2px 0 10px; font-size: 12px; color: var(--text-muted); }
+
+  .q-item {
+    display: grid;
+    grid-template-columns: auto 1fr;
+    gap: 12px;
+    padding: 11px 0;
+    border-top: 1px solid var(--border);
+    align-items: start;
+  }
+  .q-item .checkbox-hit { margin-top: -6px; }
+  .q-item-body { text-align: left; min-width: 0; padding: 0; border-radius: 4px; }
+  .q-item-body:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+  .q-title { font-size: 14.5px; font-weight: 500; color: var(--text); line-height: 1.35; overflow-wrap: anywhere; }
+  .q-when { font-size: 12px; margin-top: 3px; color: var(--text-muted); font-variant-numeric: tabular-nums; }
+  .q-when.soon { color: var(--warning); }
+  .q-when.urgent { color: var(--danger); }
+  .q-item.done .q-title { color: var(--text-muted); text-decoration: line-through; text-decoration-thickness: 1.5px; }
+  .q-undo { color: var(--accent); font-size: 12px; margin-left: 8px; }
+
+  .q-none { padding: 10px 0 2px; font-size: 13px; color: var(--text-muted); border-top: 1px solid var(--border); }
+  .q-empty { text-align: center; padding: 18px 12px 8px; color: var(--text-muted); }
+  .q-empty svg { width: 36px; height: 36px; margin: 0 auto 10px; display: block; color: var(--text-faint); }
+  .q-empty h4 { margin: 0 0 4px; font-size: 15px; font-weight: 600; color: var(--text); }
+  .q-empty p { margin: 0 auto; max-width: 30ch; font-size: 12.5px; line-height: 1.45; }
+
+  .q-form {
+    margin: 12px 0 4px;
+    padding: 8px 10px;
+    border: 1px solid var(--border-strong);
+    border-radius: 10px;
+    background: var(--bg);
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+  }
+  .q-form:focus-within { border-color: var(--accent); }
+  .q-item.editing { grid-template-columns: minmax(0, 1fr); }
+  .q-item .q-form { margin: 0; }
+  .q-form-row { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+  .q-form input[type="text"] {
+    flex: 1 1 140px;
+    min-width: 0;
+    padding: 4px 0;
+    border: none;
+    background: transparent;
+    font-size: 16px; /* ≥16px: iOS won't zoom on focus */
+    color: var(--text);
+  }
+  .q-form input[type="text"]:focus { outline: none; }
+  .q-form input::placeholder { color: var(--text-muted); }
+  .q-form input[type="date"],
+  .q-form input[type="time"] {
+    padding: 5px 8px;
+    border: 1px solid var(--border-strong);
+    border-radius: 6px;
+    background: var(--card);
+    color: var(--text);
+    font-size: 14px;
+    color-scheme: dark;
+    min-width: 0;
+  }
+  .q-form input[type="date"] { flex: 1 1 130px; }
+  .q-form input[type="date"]:focus,
+  .q-form input[type="time"]:focus { outline: none; border-color: var(--accent); }
+  .q-chip-btn {
+    font-size: 12px;
+    color: var(--text-secondary);
+    padding: 4px 9px;
+    border-radius: 6px;
+    background: var(--row-hover);
+    white-space: nowrap;
+  }
+  .q-chip-btn:hover { background: var(--row-active); color: var(--text); }
+  .q-link-btn { font-size: 12px; color: var(--text-muted); padding: 4px 2px; white-space: nowrap; }
+  .q-link-btn:hover { color: var(--text); }
+  .q-form-actions { display: flex; align-items: center; gap: 6px; justify-content: flex-end; }
+  .q-form-actions .btn-danger { margin-right: auto; }
+  .q-form .btn { padding: 5px 12px; }
+  .q-form .btn:disabled { opacity: 0.4; cursor: default; }
+
+  .q-completed-toggle {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    width: 100%;
+    margin-top: 10px;
+    padding: 12px 0 4px;
+    border-top: 1px solid var(--border);
+    font-size: 12px;
+    font-weight: 600;
+    letter-spacing: 0.05em;
+    text-transform: uppercase;
+    color: var(--text-muted);
+    text-align: left;
+  }
+  .q-completed-toggle:hover { color: var(--text-secondary); }
+  .q-completed-toggle svg { width: 14px; height: 14px; margin-left: auto; transition: transform 180ms ease; }
+  .q-completed-toggle[aria-expanded="true"] svg { transform: rotate(90deg); }
+
+  @media (max-width: 767px) {
+    /* Phone: a bottom sheet, reachable with the thumb */
+    .quest-modal { align-items: flex-end; padding: 0; }
+    .quest-content {
+      max-width: none;
+      max-height: 85vh;
+      border-radius: 16px 16px 0 0;
+      padding: 8px 18px calc(20px + env(safe-area-inset-bottom));
+      transform: translateY(24px);
+    }
+    .q-handle {
+      display: block;
+      width: 36px;
+      height: 5px;
+      border-radius: 3px;
+      background: var(--border-strong);
+      margin: 0 auto 12px;
+    }
+  }
+  @media (prefers-reduced-motion: reduce) {
+    .q-completed-toggle svg { transition: none; }
+  }
+
+  /* ==================================================
      Floating "+" (phone only) — Things' blue button
      ================================================== */
   .fab {
@@ -1218,6 +1397,13 @@
           <label for="f-note">Note (optional)</label>
           <input type="text" id="f-note" name="note" placeholder="Account, server, anything" maxlength="80">
         </div>
+        <div class="form-group" id="quests-group" hidden>
+          <label>Event quests</label>
+          <button type="button" class="quest-link" id="btn-quests">
+            <span id="quests-link-text"></span>
+            <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M6 3.5L10.5 8 6 12.5" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/></svg>
+          </button>
+        </div>
         <div class="form-group" id="yesterday-group" hidden>
           <label>Yesterday</label>
           <button type="button" class="yesterday-toggle" id="btn-yesterday"></button>
@@ -1229,6 +1415,19 @@
           <button type="submit" class="btn btn-primary" id="btn-save">Save</button>
         </div>
       </form>
+    </div>
+  </div>
+
+  <div class="modal quest-modal" id="quest-sheet" aria-hidden="true" hidden>
+    <div class="modal-backdrop" data-quest-close></div>
+    <div class="modal-content quest-content" role="dialog" aria-modal="true" aria-labelledby="quest-title">
+      <div class="q-handle" aria-hidden="true"></div>
+      <div class="q-head">
+        <h3 class="modal-title" id="quest-title">Event quests</h3>
+        <button type="button" class="q-close" data-quest-close>Done</button>
+      </div>
+      <p class="q-sub">Event quests · separate from the daily login</p>
+      <div id="quest-body"></div>
     </div>
   </div>
 
@@ -1307,7 +1506,55 @@ function migrateGame(g) {
     history,
     lastLogin,
     createdAt: typeof g.createdAt === 'string' ? g.createdAt : new Date().toISOString(),
+    quests: migrateQuests(g.quests),
   };
+}
+
+/* Event quests: time-limited goals per game, independent of the daily login.
+   { id, title, deadline: ISO|null, doneAt: ISO|null, createdAt, updatedAt }.
+   Deletions keep a tombstone { id, deleted: true, updatedAt } so a sync from
+   a device that still has the quest can't bring it back. */
+const QUEST_TOMBSTONE_TTL = 90 * 24 * 60 * 60 * 1000;
+function validIso(v) {
+  return typeof v === 'string' && !Number.isNaN(Date.parse(v));
+}
+function migrateQuest(q) {
+  if (!q || typeof q.id !== 'string' || !q.id) return null;
+  const updatedAt = validIso(q.updatedAt) ? q.updatedAt : new Date(0).toISOString();
+  if (q.deleted === true) return { id: q.id, deleted: true, updatedAt };
+  const title = typeof q.title === 'string' ? q.title.trim().slice(0, 120) : '';
+  if (!title) return null;
+  return {
+    id: q.id,
+    title,
+    deadline: validIso(q.deadline) ? q.deadline : null,
+    doneAt: validIso(q.doneAt) ? q.doneAt : null,
+    createdAt: validIso(q.createdAt) ? q.createdAt : updatedAt,
+    updatedAt,
+  };
+}
+function migrateQuests(list, now = Date.now()) {
+  if (!Array.isArray(list)) return [];
+  const byId = new Map();
+  for (const raw of list) {
+    const q = migrateQuest(raw);
+    if (!q) continue;
+    if (q.deleted && now - Date.parse(q.updatedAt) > QUEST_TOMBSTONE_TTL) continue;
+    const prev = byId.get(q.id);
+    if (!prev || q.updatedAt > prev.updatedAt) byId.set(q.id, q);
+  }
+  return [...byId.values()];
+}
+// Per-quest last-write-wins, so an offline add/tick/delete on one device
+// survives a pull from a stale server copy (and vice versa).
+function mergeQuests(serverList, localList) {
+  const byId = new Map();
+  for (const q of serverList || []) byId.set(q.id, q);
+  for (const q of localList || []) {
+    const prev = byId.get(q.id);
+    if (!prev || q.updatedAt > prev.updatedAt) byId.set(q.id, q);
+  }
+  return [...byId.values()];
 }
 
 function load() {
@@ -1470,11 +1717,15 @@ async function pullFromServer(opts = {}) {
           const merged = [...new Set([...g.history, ...local.history])].sort();
           if (merged.length > g.history.length) localOnlyDays = true;
           g.history = merged;
+          const quests = mergeQuests(g.quests, local.quests);
+          if (JSON.stringify(quests) !== JSON.stringify(g.quests)) localOnlyDays = true;
+          g.quests = quests;
         }
         return g;
       });
       try { localStorage.setItem(STORAGE_KEY, JSON.stringify(state)); } catch (e) {}
       render();
+      refreshQuestSheet();
       if (localOnlyDays) scheduleSync();
     }
     setSyncDot('synced');
@@ -1661,6 +1912,7 @@ function addGame(data) {
     history: [],
     lastLogin: null,
     createdAt: new Date().toISOString(),
+    quests: [],
   });
   save();
   render();
@@ -1839,6 +2091,8 @@ const ICONS = {
   star: ['0 0 16 16', '<path fill="currentColor" d="M8 1.5l1.9 3.9 4.3.6-3.1 3 .7 4.3L8 11.3l-3.8 2 .7-4.3-3.1-3 4.3-.6L8 1.5z"/>'],
   stack: ['0 0 16 16', '<rect x="2.5" y="2.5" width="11" height="4.5" rx="1.5" fill="none" stroke="currentColor" stroke-width="1.5"/><rect x="2.5" y="9" width="11" height="4.5" rx="1.5" fill="none" stroke="currentColor" stroke-width="1.5"/>'],
   archive: ['0 0 16 16', '<path d="M2.5 5.5h11v7.5h-11z" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round"/><path d="M1.5 2.5h13v3h-13z" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round"/><path d="M6 8h4" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/>'],
+  flag: ['0 0 16 16', '<path d="M3.5 14V2.5" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"/><path d="M3.5 3h8l-1.8 3 1.8 3h-8" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round"/>'],
+  chevron: ['0 0 16 16', '<path d="M6 3.5L10.5 8 6 12.5" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/>'],
   flame: ['0 0 12 14', '<path fill="currentColor" d="M6 0c.5 2.5-1.5 3.5-2.5 5C2.5 6.3 2 7.5 2 9a4 4 0 0 0 8 0c0-2-1-3.4-2-4.6-.3.9-.8 1.5-1.5 1.9C7 4.5 7.5 2 6 0z"/>'],
 };
 function svgIcon(name, cls) {
@@ -2048,6 +2302,10 @@ function renderGameCard(g) {
     meta.appendChild(el('span', { class: 'meta-note' }, g.note));
   }
   info.appendChild(meta);
+  if (!archived) {
+    const chip = renderQuestChip(g, now);
+    if (chip) info.appendChild(el('div', null, chip));
+  }
   card.appendChild(info);
 
   const right = el('div', { class: 'game-right' });
@@ -2180,6 +2438,8 @@ function openModal(id) {
   populateTimezones(game ? (game.timezone || '') : '');
 
   document.getElementById('yesterday-group').hidden = !game || game.archived;
+  document.getElementById('quests-group').hidden = !game || game.archived;
+  if (game) refreshQuestLink(game);
   if (game) refreshYesterdayToggle(game);
 
   populateSwatches(game?.color || COLORS[0]);
@@ -2239,6 +2499,357 @@ document.getElementById('btn-yesterday').addEventListener('click', () => {
 });
 
 /* ============================================================
+   Event quests — summary (pure) + chip + sheet
+   ============================================================ */
+const QUEST_DAY = 24 * 60 * 60 * 1000;
+function questLeft(ms) {
+  if (ms < 60 * 60 * 1000) return `${Math.max(1, Math.floor(ms / 60000))}m left`;
+  if (ms < QUEST_DAY) return `${Math.floor(ms / 3600000)}h left`;
+  return `${Math.floor(ms / QUEST_DAY)}d left`;
+}
+function questTone(ms) {
+  if (ms < QUEST_DAY) return 'urgent';
+  if (ms <= 3 * QUEST_DAY) return 'soon';
+  return '';
+}
+function questCount(n) { return `${n} quest${n === 1 ? '' : 's'}`; }
+// What the card chip says. null = no quests (no chip).
+function questSummary(quests, nowMs) {
+  const live = (quests || []).filter(q => !q.deleted);
+  if (!live.length) return null;
+  const active = live.filter(q => !q.doneAt);
+  if (!active.length) return { tone: 'done', label: questCount(live.length), count: 0 };
+  const future = active
+    .filter(q => q.deadline && Date.parse(q.deadline) > nowMs)
+    .map(q => Date.parse(q.deadline) - nowMs)
+    .sort((a, b) => a - b);
+  const base = questCount(active.length);
+  if (future.length) {
+    return { tone: questTone(future[0]) || 'idle', label: `${base} · ${questLeft(future[0])}`, count: active.length };
+  }
+  if (active.every(q => q.deadline)) return { tone: 'ended', label: `${base} · Ended`, count: active.length };
+  return { tone: 'idle', label: base, count: active.length };
+}
+// Sheet order: soonest deadline first, open-ended after, ended last.
+function sortActiveQuests(list, nowMs) {
+  const rank = q => {
+    if (!q.deadline) return [1, 0];
+    const t = Date.parse(q.deadline);
+    return t > nowMs ? [0, t] : [2, -t];
+  };
+  return [...list].sort((a, b) => {
+    const [ra, ta] = rank(a), [rb, tb] = rank(b);
+    return ra - rb || ta - tb || (a.createdAt < b.createdAt ? -1 : 1);
+  });
+}
+
+function renderQuestChip(g, now) {
+  const sum = questSummary(g.quests, now.getTime());
+  if (!sum) return null;
+  const chip = el('button', {
+    type: 'button',
+    class: `q-chip ${sum.tone}`,
+    'aria-label': sum.tone === 'done'
+      ? `Event quests: all ${sum.label} done`
+      : `Event quests: ${sum.label}`,
+  });
+  chip.appendChild(svgIcon('flag', ''));
+  chip.appendChild(el('span', { class: 'q-chip-label' }, sum.label));
+  chip.addEventListener('click', (e) => { e.stopPropagation(); openQuestSheet(g.id); });
+  chip.addEventListener('keydown', (e) => { if (e.key === 'Enter' || e.key === ' ') e.stopPropagation(); });
+  return chip;
+}
+
+function refreshQuestLink(game) {
+  const live = game.quests.filter(q => !q.deleted);
+  const done = live.filter(q => q.doneAt).length;
+  const active = live.length - done;
+  const parts = [];
+  if (active) parts.push(`${active} active`);
+  if (done) parts.push(`${done} done`);
+  document.getElementById('quests-link-text').textContent =
+    parts.length ? parts.join(' · ') : 'Add a time-limited goal';
+}
+
+// --- local date/time helpers (deadlines are instants, shown in device time)
+function questDeadlineFromInputs(date, time) {
+  if (!date) return null;
+  const d = new Date(`${date}T${time || '00:00'}`);
+  return Number.isNaN(d.getTime()) ? null : d.toISOString();
+}
+function questInputsFromDeadline(iso) {
+  const d = new Date(iso);
+  return {
+    date: ymdKey(d.getFullYear(), d.getMonth() + 1, d.getDate()),
+    time: `${pad2(d.getHours())}:${pad2(d.getMinutes())}`,
+  };
+}
+function gameResetLocalTime(game) {
+  const p = zonedParts(getNextCycleStart(new Date(), game), localTimeZone());
+  return `${pad2(p.hour)}:${pad2(p.minute)}`;
+}
+function formatQuestDate(iso, withTime) {
+  const d = new Date(iso);
+  const day = d.toLocaleDateString(undefined, { weekday: 'short', day: 'numeric', month: 'short' });
+  return withTime ? `${day}, ${pad2(d.getHours())}:${pad2(d.getMinutes())}` : day;
+}
+
+// --- ops
+function findQuest(gameId, questId) {
+  const g = state.games.find(x => x.id === gameId);
+  return g ? { g, q: g.quests.find(x => x.id === questId && !x.deleted) } : {};
+}
+function questsChanged() {
+  save();
+  render();
+  renderQuestSheet();
+}
+function addQuest(gameId, title, deadline) {
+  const g = state.games.find(x => x.id === gameId);
+  title = (title || '').trim();
+  if (!g || !title) return;
+  const now = new Date().toISOString();
+  g.quests.push({ id: uid(), title: title.slice(0, 120), deadline, doneAt: null, createdAt: now, updatedAt: now });
+  questsChanged();
+}
+function updateQuest(gameId, questId, patch) {
+  const { q } = findQuest(gameId, questId);
+  if (!q) return;
+  Object.assign(q, patch, { updatedAt: new Date().toISOString() });
+  questsChanged();
+}
+function toggleQuestDone(gameId, questId) {
+  const { q } = findQuest(gameId, questId);
+  if (q) updateQuest(gameId, questId, { doneAt: q.doneAt ? null : new Date().toISOString() });
+}
+function deleteQuest(gameId, questId) {
+  const g = state.games.find(x => x.id === gameId);
+  if (!g) return;
+  const i = g.quests.findIndex(x => x.id === questId);
+  if (i < 0) return;
+  g.quests[i] = { id: questId, deleted: true, updatedAt: new Date().toISOString() };
+  questsChanged();
+}
+
+// --- sheet
+let questSheetGameId = null;
+let questCompletedOpen = false;
+let questEditingId = null;
+let questDraft = { title: '', hasDeadline: false, date: '', time: '' };
+
+function openQuestSheet(gameId) {
+  const g = state.games.find(x => x.id === gameId);
+  if (!g || g.archived) return;
+  questSheetGameId = gameId;
+  questCompletedOpen = false;
+  questEditingId = null;
+  questDraft = { title: '', hasDeadline: false, date: '', time: '' };
+  renderQuestSheet();
+  const sheet = document.getElementById('quest-sheet');
+  sheet.hidden = false;
+  sheet.setAttribute('aria-hidden', 'false');
+  requestAnimationFrame(() => sheet.classList.add('open'));
+  if (!isMobile()) setTimeout(() => sheet.querySelector('.q-add input[type="text"]')?.focus(), 60);
+}
+function closeQuestSheet() {
+  const sheet = document.getElementById('quest-sheet');
+  if (sheet.hidden) return;
+  sheet.classList.remove('open');
+  sheet.setAttribute('aria-hidden', 'true');
+  const id = questSheetGameId;
+  setTimeout(() => { sheet.hidden = true; }, 220);
+  questSheetGameId = null;
+  questEditingId = null;
+  const game = editingId === id ? state.games.find(g => g.id === id) : null;
+  if (game) refreshQuestLink(game);
+}
+function refreshQuestSheet() {
+  if (!questSheetGameId) return;
+  const g = state.games.find(x => x.id === questSheetGameId);
+  if (!g || g.archived) { closeQuestSheet(); return; }
+  renderQuestSheet();
+}
+
+// A quest form: add (questId null) or edit. Deadline = date + time, with the
+// time prefilled from the game's reset (in device time) when first added.
+function renderQuestForm(g, opts) {
+  const isEdit = !!opts.quest;
+  const d = opts.values;
+  const form = el('form', { class: `q-form ${isEdit ? '' : 'q-add'}`.trim(), autocomplete: 'off' });
+  const title = el('input', {
+    type: 'text', maxlength: '120', required: 'required',
+    placeholder: isEdit ? 'Quest title' : 'Add a quest…',
+    'aria-label': 'Quest title',
+  });
+  title.value = d.title;
+  const row = el('div', { class: 'q-form-row' }, title);
+  form.appendChild(row);
+
+  const submit = el('button', { type: 'submit', class: 'btn btn-primary' }, isEdit ? 'Save' : 'Add');
+  const syncSubmit = () => { submit.disabled = !title.value.trim(); };
+  title.addEventListener('input', () => { d.title = title.value; syncSubmit(); });
+
+  if (d.hasDeadline) {
+    const date = el('input', { type: 'date', 'aria-label': 'Deadline date' });
+    const time = el('input', { type: 'time', 'aria-label': 'Deadline time' });
+    date.value = d.date;
+    time.value = d.time;
+    date.addEventListener('input', () => { d.date = date.value; });
+    time.addEventListener('input', () => { d.time = time.value; });
+    const clear = el('button', { type: 'button', class: 'q-link-btn' }, 'No deadline');
+    clear.addEventListener('click', () => { d.hasDeadline = false; d.date = ''; renderQuestSheet(); });
+    form.appendChild(el('div', { class: 'q-form-row' }, [date, time, clear]));
+    if (opts.focusDate) setTimeout(() => date.focus(), 30);
+  } else {
+    const add = el('button', { type: 'button', class: 'q-chip-btn' }, '+ Deadline');
+    add.addEventListener('click', () => {
+      d.hasDeadline = true;
+      if (!d.time) d.time = gameResetLocalTime(g);
+      renderQuestSheet({ focusDate: true });
+    });
+    row.appendChild(add);
+  }
+
+  const actions = el('div', { class: 'q-form-actions' });
+  if (isEdit) {
+    const del = el('button', { type: 'button', class: 'btn btn-danger' }, 'Delete');
+    del.addEventListener('click', () => { questEditingId = null; deleteQuest(g.id, opts.quest.id); });
+    const cancel = el('button', { type: 'button', class: 'btn btn-secondary' }, 'Cancel');
+    cancel.addEventListener('click', () => { questEditingId = null; renderQuestSheet(); });
+    actions.append(del, cancel);
+  }
+  actions.appendChild(submit);
+  if (isEdit || d.title.trim() || d.hasDeadline) form.appendChild(actions);
+  else title.addEventListener('input', () => {
+    if (title.value.trim() && !actions.isConnected) form.appendChild(actions);
+  }, { once: false });
+  syncSubmit();
+
+  form.addEventListener('submit', (e) => {
+    e.preventDefault();
+    const t = title.value.trim();
+    if (!t) return;
+    const deadline = d.hasDeadline ? questDeadlineFromInputs(d.date, d.time) : null;
+    if (isEdit) {
+      questEditingId = null;
+      updateQuest(g.id, opts.quest.id, { title: t.slice(0, 120), deadline });
+    } else {
+      questDraft = { title: '', hasDeadline: false, date: '', time: '' };
+      addQuest(g.id, t, deadline);
+      setTimeout(() => document.querySelector('#quest-body .q-add input[type="text"]')?.focus(), 30);
+    }
+  });
+  if (isEdit && opts.focusTitle) setTimeout(() => { title.focus(); title.select(); }, 30);
+  return form;
+}
+
+function renderQuestItem(g, q, nowMs) {
+  const done = !!q.doneAt;
+  const item = el('div', { class: `q-item ${done ? 'done' : ''}`.trim() });
+  const box = el('div', {
+    class: `checkbox ${done ? 'done' : ''}`,
+    role: 'checkbox',
+    tabindex: '0',
+    'aria-checked': done ? 'true' : 'false',
+    'aria-label': done ? `Mark “${q.title}” not done` : `Mark “${q.title}” done`,
+  });
+  const hit = el('div', { class: 'checkbox-hit' }, box);
+  hit.addEventListener('click', () => toggleQuestDone(g.id, q.id));
+  box.addEventListener('keydown', (e) => {
+    if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); toggleQuestDone(g.id, q.id); }
+  });
+  item.appendChild(hit);
+
+  let whenText, whenCls = '';
+  if (done) {
+    whenText = `Done ${formatQuestDate(q.doneAt, false)}`;
+  } else if (!q.deadline) {
+    whenText = 'No deadline';
+  } else {
+    const ms = Date.parse(q.deadline) - nowMs;
+    if (ms > 0) {
+      whenText = `Ends ${formatQuestDate(q.deadline, true)} · ${questLeft(ms)}`;
+      whenCls = questTone(ms);
+    } else {
+      whenText = `Ended ${formatQuestDate(q.deadline, true)}`;
+    }
+  }
+  const when = el('div', { class: `q-when ${whenCls}`.trim() }, whenText);
+  if (done) {
+    const undo = el('button', { type: 'button', class: 'q-undo' }, 'Undo');
+    undo.addEventListener('click', (e) => { e.stopPropagation(); toggleQuestDone(g.id, q.id); });
+    when.appendChild(undo);
+  }
+  const body = el('button', { type: 'button', class: 'q-item-body', 'aria-label': `Edit “${q.title}”` }, [
+    el('div', { class: 'q-title' }, q.title),
+    when,
+  ]);
+  body.addEventListener('click', (e) => {
+    if (e.target.closest('.q-undo')) return;
+    questEditingId = q.id;
+    renderQuestSheet({ focusTitle: true });
+  });
+  item.appendChild(body);
+  return item;
+}
+
+function renderQuestSheet(focus = {}) {
+  if (!questSheetGameId) return;
+  const g = state.games.find(x => x.id === questSheetGameId);
+  if (!g) return;
+  document.getElementById('quest-title').textContent = g.name;
+  const body = document.getElementById('quest-body');
+  body.innerHTML = '';
+  const nowMs = Date.now();
+  const live = g.quests.filter(q => !q.deleted);
+  const active = sortActiveQuests(live.filter(q => !q.doneAt), nowMs);
+  const completed = live.filter(q => q.doneAt).sort((a, b) => (a.doneAt < b.doneAt ? 1 : -1));
+
+  const editRow = (q) => {
+    const values = q.deadline
+      ? { title: q.title, hasDeadline: true, ...questInputsFromDeadline(q.deadline) }
+      : { title: q.title, hasDeadline: false, date: '', time: '' };
+    if (questEditForm && questEditForm.id === q.id) Object.assign(values, questEditForm.values);
+    questEditForm = { id: q.id, values };
+    return el('div', { class: 'q-item editing' }, renderQuestForm(g, { quest: q, values, ...focus }));
+  };
+
+  if (!live.length) {
+    const glyph = svgIcon('flag', '');
+    body.appendChild(el('div', { class: 'q-empty' }, [
+      glyph,
+      el('h4', null, 'No event quests'),
+      el('p', null, 'Track a time-limited goal — like an event’s free 5★ or a login skin. Quests don’t reset with daily logins.'),
+    ]));
+  } else if (!active.length) {
+    body.appendChild(el('div', { class: 'q-none' }, 'All quests done.'));
+  }
+  if (questEditingId == null) questEditForm = null;
+  active.forEach(q => body.appendChild(q.id === questEditingId ? editRow(q) : renderQuestItem(g, q, nowMs)));
+
+  body.appendChild(renderQuestForm(g, { values: questDraft, focusDate: questEditingId == null && focus.focusDate }));
+
+  if (completed.length) {
+    const toggle = el('button', {
+      type: 'button',
+      class: 'q-completed-toggle',
+      'aria-expanded': questCompletedOpen ? 'true' : 'false',
+    }, [`Completed · ${completed.length}`, svgIcon('chevron', '')]);
+    toggle.addEventListener('click', () => { questCompletedOpen = !questCompletedOpen; renderQuestSheet(); });
+    body.appendChild(toggle);
+    if (questCompletedOpen) {
+      completed.forEach(q => body.appendChild(q.id === questEditingId ? editRow(q) : renderQuestItem(g, q, nowMs)));
+    }
+  }
+}
+let questEditForm = null;
+
+document.querySelectorAll('[data-quest-close]').forEach(n => n.addEventListener('click', closeQuestSheet));
+document.getElementById('btn-quests').addEventListener('click', () => {
+  if (editingId) openQuestSheet(editingId);
+});
+
+/* ============================================================
    Wiring
    ============================================================ */
 document.getElementById('add-btn').addEventListener('click', () => openModal());
@@ -2288,6 +2899,7 @@ document.querySelectorAll('[data-close]').forEach(n => n.addEventListener('click
 document.addEventListener('keydown', (e) => {
   const modal = document.getElementById('modal');
   if (e.key === 'Escape') {
+    if (!document.getElementById('quest-sheet').hidden) { closeQuestSheet(); return; }
     if (!modal.hidden) { closeModal(); return; }
     if (isMobile() && sidebarEl.classList.contains('open')) { closeSidebar(); return; }
   }
