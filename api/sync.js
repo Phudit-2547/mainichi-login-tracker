@@ -6,6 +6,7 @@
 //      the session resolves to the account's data_key (the sync code it
 //      claimed at registration), so both paths hit the same row.
 
+import { saveSnapshot } from './_checkins.js';
 import { neon } from '@neondatabase/serverless';
 import { ensureSchema as ensureAuthSchema, bearerToken, sessionUser } from './_lib.js';
 
@@ -111,14 +112,16 @@ export default async function handler(req, res) {
 
   if (req.method === 'POST') {
     const body = await readJsonBody(req);
-    const { payload } = body;
-    if (payload === undefined) return res.status(400).json({ error: 'payload required' });
-    await sql`
-      INSERT INTO gacha_data (device_id, payload, updated_at)
-      VALUES (${deviceId}, ${JSON.stringify(payload)}::jsonb, NOW())
-      ON CONFLICT (device_id) DO UPDATE
-        SET payload = EXCLUDED.payload, updated_at = NOW()
-    `;
+    const { payload, checkins } = body || {};
+    if (!Array.isArray(payload?.games) || payload.games.some(g => typeof g?.id !== 'string') ||
+        (checkins !== undefined && (!Array.isArray(checkins) || checkins.some(e =>
+          typeof e?.id !== 'string' || typeof e.done !== 'boolean' ||
+          typeof e.key !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(e.key))))) {
+      return res.status(400).json({ error: 'invalid games or checkins' });
+    }
+    if (!await saveSnapshot(sql, deviceId, payload, checkins, body.checksOnly === true)) {
+      return res.status(409).json({ error: 'concurrent update, retry' });
+    }
     return res.status(200).json({ ok: true });
   }
 

@@ -1460,15 +1460,16 @@ let state = {
   view: 'today',
 };
 
-function save() {
+function save(immediate = false) {
   try {
     // The server-side notifier needs a zone for "follow this device" games.
     state.timezone = localTimeZone();
     localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
-    scheduleSync();
   } catch (e) {
     console.warn('Save failed:', e);
   }
+  if (!immediate) snapshotDirty = true;
+  scheduleSync(immediate);
 }
 
 function uid() {
@@ -1683,15 +1684,42 @@ function setSyncCode(newCode, options = {}) {
   }
 }
 
+// Keep unacknowledged edits separate from the cached game list. A stale
+// cache is not evidence that the user intended to check or uncheck a day.
+const pendingChecks = new Map();
+function checkStore() {
+  return 'mainichi-pending-v1:' + (session ? session.dataKey : syncCode);
+}
+function checksFor(store) {
+  if (!pendingChecks.has(store)) {
+    let edits = [];
+    try { edits = JSON.parse(localStorage.getItem(store) || '[]'); } catch {}
+    pendingChecks.set(store, Array.isArray(edits) ? edits : []);
+  }
+  return pendingChecks.get(store);
+}
+function persistChecks(store) {
+  const edits = checksFor(store);
+  try {
+    if (edits.length) localStorage.setItem(store, JSON.stringify(edits));
+    else localStorage.removeItem(store);
+  } catch (e) { console.warn('Could not persist pending check-ins', e); }
+}
+let snapshotDirty = false, posting = false, queuedStore = null, syncGeneration = 0;
+
 async function pullFromServer(opts = {}) {
   if (!canSync()) {
     if (opts.initial) { syncReady = true; applySyncLock(); }
     return;
   }
+  if (!opts.initial && (posting || (snapshotDirty && syncTimer))) return;
+  const generation = ++syncGeneration;
+  const store = checkStore();
   setSyncDot('syncing');
   try {
     const url = session ? '/api/sync' : '/api/sync?device_id=' + encodeURIComponent(syncCode);
     const res = await fetch(url, { cache: 'no-store', headers: authHeaders() });
+    if (generation !== syncGeneration || store !== checkStore()) return;
     if (res.status === 401 && session) {
       setSession(null);
       setSyncDot('idle');
@@ -1699,26 +1727,30 @@ async function pullFromServer(opts = {}) {
     }
     if (!res.ok) throw new Error('HTTP ' + res.status);
     const data = await res.json();
+    if (generation !== syncGeneration || store !== checkStore()) return;
     // The GET returns the account too (bearer path), so no separate /api/me.
     if (session && data.account &&
         (data.account.username !== session.username || data.account.dataKey !== session.dataKey)) {
       setSession({ ...session, username: data.account.username, dataKey: data.account.dataKey });
     }
     const payload = data.payload;
+    if (!payload && checksFor(checkStore()).length) return scheduleSync(true);
     if (payload && Array.isArray(payload.games)) {
-      // Server wins for the game list, order, and fields — but check-in
-      // history is merged (union) so a device that checked in while
-      // offline never loses days to a stale server copy.
       const localById = new Map(state.games.map(g => [g.id, g]));
-      let localOnlyDays = false;
+      const edits = checksFor(checkStore());
+      let needsPush = edits.length > 0;
       state.games = payload.games.map(migrateGame).map(g => {
+        const history = new Set(g.history);
+        for (const edit of edits) {
+          if (edit.id !== g.id) continue;
+          if (edit.done) history.add(edit.key);
+          else history.delete(edit.key);
+        }
+        g.history = [...history].sort();
         const local = localById.get(g.id);
         if (local) {
-          const merged = [...new Set([...g.history, ...local.history])].sort();
-          if (merged.length > g.history.length) localOnlyDays = true;
-          g.history = merged;
           const quests = mergeQuests(g.quests, local.quests);
-          if (JSON.stringify(quests) !== JSON.stringify(g.quests)) localOnlyDays = true;
+          if (JSON.stringify(quests) !== JSON.stringify(g.quests)) snapshotDirty = needsPush = true;
           g.quests = quests;
         }
         return g;
@@ -1726,15 +1758,14 @@ async function pullFromServer(opts = {}) {
       try { localStorage.setItem(STORAGE_KEY, JSON.stringify(state)); } catch (e) {}
       render();
       refreshQuestSheet();
-      if (localOnlyDays) scheduleSync();
+      if (needsPush) return scheduleSync(true);
     }
     setSyncDot('synced');
   } catch (e) {
     console.warn('Pull failed:', e);
     setSyncDot('offline');
   } finally {
-    // Unlock after the FIRST load settles (even offline — union-merge on the
-    // next successful pull protects any check-ins made meanwhile).
+    // Pending check-ins survive an offline start.
     if (opts.initial && !syncReady) {
       syncReady = true;
       applySyncLock();
@@ -1745,13 +1776,31 @@ async function pullFromServer(opts = {}) {
 
 async function pushToServer() {
   if (!canSync()) return;
+  const store = checkStore();
+  if (posting) { queuedStore = store; return; }
+  posting = true;
+  const edits = checksFor(store);
+  const sent = edits.slice();
+  const generation = syncGeneration;
   setSyncDot('syncing');
   try {
+    const body = JSON.stringify({
+      device_id: session ? undefined : syncCode,
+      payload: state,
+      checkins: sent,
+      checksOnly: sent.length > 0 && !snapshotDirty,
+    });
     const res = await fetch('/api/sync', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json', ...authHeaders() },
-      body: JSON.stringify(session ? { payload: state } : { device_id: syncCode, payload: state }),
+      body, keepalive: new Blob([body]).size < 65536,
     });
+    if (res.ok && generation === syncGeneration) snapshotDirty = false;
+    if (res.ok && sent.length) {
+      edits.splice(0, sent.length);
+      persistChecks(store);
+    }
+    if (store !== checkStore() || generation !== syncGeneration) return;
     if (res.status === 401 && session) {
       setSession(null);
       setSyncDot('idle');
@@ -1762,13 +1811,26 @@ async function pushToServer() {
   } catch (e) {
     console.warn('Push failed:', e);
     setSyncDot('offline');
+  } finally {
+    posting = false;
+    const again = queuedStore;
+    queuedStore = null;
+    if (again === checkStore()) pushToServer();
   }
 }
 
-function scheduleSync() {
+function scheduleSync(immediate = false) {
   if (!canSync()) return;
+  syncGeneration++;
+  setSyncDot('syncing');
   if (syncTimer) clearTimeout(syncTimer);
-  syncTimer = setTimeout(pushToServer, 400);
+  syncTimer = null;
+  const store = checkStore();
+  if (immediate) return pushToServer();
+  syncTimer = setTimeout(() => {
+    syncTimer = null;
+    if (store === checkStore()) pushToServer();
+  }, 400);
 }
 
 /* ============================================================
@@ -1973,7 +2035,12 @@ function setCycleDone(id, key) {
   } else {
     g.lastLogin = null;
   }
-  save();
+  if (canSync()) {
+    const store = checkStore();
+    checksFor(store).push({ id, key, done: i < 0 });
+    persistChecks(store);
+  }
+  save(true);
   render();
 }
 function toggleLogin(id) {
@@ -2965,6 +3032,7 @@ function scheduleRender() {
   }, 200);
 }
 setInterval(scheduleRender, 30 * 1000);
+window.addEventListener('online', () => pullFromServer());
 document.addEventListener('visibilitychange', () => {
   if (!document.hidden) {
     render();

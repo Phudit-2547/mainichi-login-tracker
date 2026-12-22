@@ -162,7 +162,6 @@ export default async function handler(req, res) {
       webpush.setVapidDetails(v.subject, v.publicKey, v.privateKey);
     }
 
-    const now = new Date();
     const report = {
       ok: true,
       dry,
@@ -178,31 +177,33 @@ export default async function handler(req, res) {
     // evaluated in that subscription's timezone, not whichever device synced
     // the account most recently.
     const rows = await sql`
-      SELECT s.endpoint, s.data_key, s.sub, s.timezone, s.digest_hour, s.quiet_start, s.quiet_end, g.payload
-      FROM push_subs s
-      LEFT JOIN gacha_data g ON g.device_id = s.data_key
+      SELECT endpoint, data_key FROM push_subs
     `;
     report.subscriptions = rows.length;
 
-    for (const row of rows) {
-      const payload = row.payload
-        ? (typeof row.payload === 'string' ? JSON.parse(row.payload) : row.payload)
-        : null;
-      const games = payload && Array.isArray(payload.games) ? payload.games : [];
-      const deviceTz = row.timezone || (payload && payload.timezone);
-
-      const deliveredRows = await sql`
-        SELECT game_id, cycle_key
-        FROM push_delivery
-        WHERE endpoint = ${row.endpoint}
-          AND data_key = ${row.data_key}
-          AND sent_at >= NOW() - INTERVAL '2 days'
+    for (const sub of rows) {
+      // Read central state at delivery time. An earlier subscription can
+      // take long enough to send that the user has checked in meanwhile.
+      const [row] = await sql`
+        SELECT s.endpoint, s.data_key, s.sub, s.timezone, s.digest_hour,
+               s.quiet_start, s.quiet_end, g.payload,
+               (SELECT jsonb_agg(jsonb_build_array(d.game_id, d.cycle_key))
+                  FROM push_delivery d WHERE d.endpoint = s.endpoint
+                  AND d.data_key = s.data_key
+                  AND d.sent_at >= NOW() - INTERVAL '2 days') AS deliveries
+        FROM push_subs s JOIN gacha_data g ON g.device_id = s.data_key
+        WHERE s.endpoint = ${sub.endpoint} AND s.data_key = ${sub.data_key}
       `;
-      const delivered = new Set(deliveredRows.map(r => `${r.game_id}\n${r.cycle_key}`));
+      if (!row) continue;
+      const now = new Date();
+      const payload = typeof row.payload === 'string' ? JSON.parse(row.payload) : row.payload;
+      const games = Array.isArray(payload?.games) ? payload.games : [];
+      const deviceTz = row.timezone || payload?.timezone;
+      const delivered = new Set((row.deliveries || []).map(([id, key]) => id + '\n' + key));
 
       const quiet = row.quiet_start == null ? null
         : { start: Number(row.quiet_start), end: Number(row.quiet_end ?? 7) };
-      const due = collectDueGames(games, now, deviceTz, delivered, LEAD_MINUTES, quiet);
+      let due = collectDueGames(games, now, deviceTz, delivered, LEAD_MINUTES, quiet);
 
       // Daily summary (independent of reset reminders, sent even when every
       // game is checked — that's when a mistaken tick would otherwise hide).
@@ -221,6 +222,14 @@ export default async function handler(req, res) {
                 ON CONFLICT DO NOTHING
               `;
               report.sent++;
+              if (due.length) {
+                due = [];
+                const [latest] = await sql`
+                  SELECT g.payload FROM gacha_data g JOIN push_subs s ON g.device_id = s.data_key
+                  WHERE s.endpoint = ${row.endpoint} AND s.data_key = ${row.data_key}
+                `;
+                due = collectDueGames(latest?.payload?.games, new Date(), deviceTz, delivered, LEAD_MINUTES, quiet);
+              }
             } catch (e) {
               if (e.statusCode === 404 || e.statusCode === 410) {
                 await sql`DELETE FROM push_subs WHERE endpoint = ${row.endpoint}`;
